@@ -1,0 +1,41 @@
+stages:
+  - pull_data
+  - check_contract
+  - repro_and_eval
+
+default:
+  image: silice-mlops-toolbox:1.0.0
+
+pull_data:
+  stage: pull_data
+  script:
+    - dvc remote modify --local rustfs endpointurl "$RUSTFS_ENDPOINT"
+    - dvc remote modify --local rustfs access_key_id "$AWS_ACCESS_KEY_ID_RO"
+    - dvc remote modify --local rustfs secret_access_key "$AWS_SECRET_ACCESS_KEY_RO"
+    - dvc pull data/raw/silice.csv.dvc
+  artifacts:
+    paths:
+      - data/raw/silice.csv
+    expire_in: 1 hour
+
+check_contract:
+  stage: check_contract
+  needs: ["pull_data"]
+  script:
+    - python src/validate_contract.py
+  artifacts:
+    when: always
+    paths:
+      - reports/contract_report.json
+    expire_in: 7 days
+
+repro_and_eval:
+  stage: repro_and_eval
+  needs: ["pull_data", "check_contract"]
+  script:
+    - dvc repro --force
+  artifacts:
+    paths:
+      - metrics/scores.json
+      - metrics/provenance.json
+    expire_in: 30 days
